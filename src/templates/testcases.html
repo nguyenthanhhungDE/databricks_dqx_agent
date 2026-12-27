@@ -1,0 +1,437 @@
+{% extends "base.html" %}
+{% block title %}Test Cases{% endblock %}
+
+{% block extra_css %}
+<style>
+/* Themed via main.css variables (light/dark mode) - matches Generator/Validator style */
+.tc-grid { display: grid; grid-template-columns: 1fr; gap: 18px; margin-bottom: 18px; }
+.tc-card { background: var(--bg-card); border: 1px solid var(--border-light); border-radius: 8px; padding: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.tc-card h3 { margin-top: 0; font-size: 16px; color: var(--primary); border-bottom: 2px solid var(--primary-light); padding-bottom: 8px; }
+.tc-card input[type=text], .tc-card input[type=file] { width: 100%; padding: 8px; margin: 6px 0 10px; border: 1px solid var(--border-light); border-radius: 6px; box-sizing: border-box; background: var(--bg-card); color: var(--text-dark); }
+.tc-upload-box { border: 2px dashed var(--border-light); border-radius: 8px; padding: 14px; text-align: center; color: var(--text-secondary); }
+.btn-ghost { background: var(--primary-light); color: var(--primary); border: 1px solid var(--border-light); }
+.btn-ai { background: #7048c8; color: #fff; padding: 4px 10px; font-size: 12px; border-radius: 6px; cursor: pointer; }
+.tc-select { padding: 6px; border: 1px solid var(--border-light); border-radius: 6px; background: var(--bg-card); color: var(--text-dark); font-size: 13px; }
+.badge { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 11px; font-weight: 700; }
+.badge-auto { background: #d1f2d1; color: #146b2a; }
+.badge-needs_reference { background: #fdeeb8; color: #8a6d00; }
+.badge-manual, .badge-unmatched { background: #f8d3d3; color: #912525; }
+.stage-header { background: var(--primary-light); color: var(--text-dark); padding: 6px 12px; border-radius: 6px; font-weight: 700; margin: 14px 0 6px; }
+table.tc-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.tc-table th, table.tc-table td { padding: 7px 10px; border-bottom: 1px solid var(--border-light); text-align: left; vertical-align: top; color: var(--text-dark); }
+table.tc-table th { background: var(--primary-light); }
+.summary-chips span { margin-right: 10px; }
+.finding-error { color: var(--error); font-weight: 600; }
+.finding-warn { color: var(--warning); font-weight: 600; }
+#rulesOutput { width: 100%; min-height: 160px; font-family: monospace; font-size: 12px; padding: 10px; border: 1px solid var(--border-light); border-radius: 6px; box-sizing: border-box; background: var(--bg-card); color: var(--text-dark); }
+.msg { padding: 8px 12px; border-radius: 6px; margin: 10px 0; display: none; }
+.msg-ok { background: #e2f6e2; color: #146b2a; }
+.msg-err { background: #fbe3e3; color: #912525; }
+body.theme-dark .badge-auto { background: #14361f; color: #7ee787; }
+body.theme-dark .badge-needs_reference { background: #3d3313; color: #e3b341; }
+body.theme-dark .badge-manual, body.theme-dark .badge-unmatched { background: #3d1b1b; color: #ff8182; }
+body.theme-dark .msg-ok { background: #14361f; color: #7ee787; }
+body.theme-dark .msg-err { background: #3d1b1b; color: #ff8182; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h2>QA Test Cases &rarr; DQX Rules</h2>
+<div id="msg" class="msg"></div>
+
+<p style="font-size:13px;color:#6b6f76">ℹ️ 50 test cases mặc định đã được tự động nạp bên dưới — không cần upload CSV test case.</p>
+<div class="tc-grid">
+    <!-- Upload US -->
+    <div class="tc-card">
+        <h3>1. Upload User Specification (tham chiếu)</h3>
+        <p style="font-size:13px;color:#6b6f76">Cột: field_name, data_type, mandatory (Y/N), pk (Y/N), description</p>
+        <input type="text" id="usTableName" placeholder="Target table (FQN) - required, e.g. workspace.demo.demo_customers">
+        <div class="tc-upload-box">
+            <input type="file" id="usFile" accept=".csv">
+        </div>
+        <button class="btn btn-primary" id="btnUploadUs" style="margin-top:10px">Upload US</button>
+        <hr style="border:none;border-top:1px solid #e5e7eb;margin:14px 0">
+        <p style="font-size:13px;margin:0 0 6px"><b>US dạng User Story (PDF Confluence)</b> — AI tự đọc và trích bảng field:</p>
+        <div class="tc-upload-box">
+            <input type="file" id="usPdfFile" accept=".pdf,.docx,.png,.jpg,.jpeg">
+        </div>
+        <button class="btn btn-primary" id="btnUploadUsPdf" style="margin-top:10px">Upload PDF &amp; Extract US</button>
+        <p style="font-size:12px;color:#6b6f76;margin-top:8px">US dùng cho: so khớp tên cột/số cột/kiểu dữ liệu, xác định cột PK &amp; mandatory.</p>
+    </div>
+</div>
+
+<div id="classificationSection" style="display:none">
+    <h3>2. Phân loại (mode)
+        <span class="summary-chips" id="tcSummary"></span>
+    </h3>
+    <p style="font-size:13px">
+        <span class="badge badge-auto">AUTO</span> sinh rule DQX được &nbsp;
+        <span class="badge badge-needs_reference">NEEDS REFERENCE</span> cần US/bảng nguồn &nbsp;
+        <span class="badge badge-manual">MANUAL</span> test tay &nbsp;
+        <span class="badge badge-unmatched">UNMATCHED</span> bấm Ask AI
+    </p>
+    <p style="font-size:13px">Xem theo stage:
+        <select id="stageView" class="tc-select"></select>
+    </p>
+    <div id="casesContainer"></div>
+
+    <div class="tc-card" style="margin-top:16px">
+        <h3>3. Generate Rules</h3>
+        <input type="text" id="genTableName" placeholder="Target table (FQN) - required">
+        <input type="text" id="genSourceTable" placeholder="Source table (optional - row count reconciliation)">
+        <input type="text" id="genPiiColumns" placeholder="PII columns (optional) — để trống nếu US CSV đã có cột PII Y/N, app tự đọc; gõ tay vd: email,phone để thêm">
+        <input type="text" id="genPiiRegex" placeholder="Cipher regex cho cột PII dạng string (optional, vd: ^ENC\\[v1\\|.+\\]$)">
+        <p style="font-size:13px;margin:8px 0 4px">Chạy cho stage:
+            <select id="genStage" class="tc-select"></select>
+            <span style="color:#6b6f76;font-size:12px">— chọn 1 stage để chỉ sinh/validate rule của stage đó</span>
+        </p>
+        <button class="btn btn-primary" id="btnGenerateRules">Generate DQX Rules</button>
+        <button class="btn btn-ghost" id="btnValidate">Validate</button>
+        <div id="genFindings" style="margin-top:12px"></div>
+        <h4 style="margin-bottom:6px">Rules JSON (paste vào Generator Step 3)</h4>
+        <textarea id="rulesOutput" readonly></textarea>
+        <button class="btn btn-ghost" id="btnCopyRules" style="margin-top:8px">Copy Rules</button>
+        <div id="validateResult" style="margin-top:10px"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentBatch = null;
+let currentCases = [];
+
+function showMsg(text, ok) {
+    const m = document.getElementById('msg');
+    m.textContent = text;
+    m.className = 'msg ' + (ok ? 'msg-ok' : 'msg-err');
+    m.style.display = 'block';
+    // Errors stay visible 30s so users don't miss the reason a request failed
+    setTimeout(() => m.style.display = 'none', ok ? 6000 : 30000);
+}
+
+async function api(url, opts) {
+    const r = await fetch(url, opts);
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || r.statusText);
+    return data;
+}
+
+// ---- Load default (built-in) test cases ----
+(async () => {
+    try {
+        const data = await api('/api/test-cases/default');
+        currentBatch = data.batch_id || null;
+        currentCases = data.cases;
+        renderCases(data.cases, data.summary);
+        showMsg(`Đã nạp ${data.summary.total} test cases mặc định: ${data.summary.auto || 0} auto, ${data.summary.needs_reference || 0} needs reference, ${data.summary.manual || 0} manual`, true);
+    } catch (e) { showMsg('Không nạp được test cases mặc định: ' + e.message, false); }
+})();
+
+// ---- Upload US ----
+document.getElementById('btnUploadUs').onclick = async () => {
+    const f = document.getElementById('usFile').files[0];
+    const tn = document.getElementById('usTableName').value.trim();
+    if (!f) return showMsg('Chọn file US CSV trước', false);
+    if (!tn) return showMsg('Điền table đích cho US', false);
+    const fd = new FormData();
+    fd.append('file', f);
+    fd.append('table_name', tn);
+    const btn = document.getElementById('btnUploadUs');
+    btn.disabled = true; btn.textContent = 'Uploading...';
+    try {
+        const data = await api('/api/test-cases/us', { method: 'POST', body: fd });
+        showMsg(`US saved: ${data.total_fields} fields cho ${data.table_name}`, true);
+    } catch (e) { showMsg(e.message, false); }
+    btn.disabled = false; btn.textContent = 'Upload US';
+};
+
+// ---- Upload US PDF (Confluence user story) ----
+document.getElementById('btnUploadUsPdf').onclick = async () => {
+    const f = document.getElementById('usPdfFile').files[0];
+    const tn = document.getElementById('usTableName').value.trim();
+    if (!f) return showMsg('Chọn file PDF user story trước', false);
+    if (!tn) return showMsg('Điền table đích cho US', false);
+    const fd = new FormData();
+    fd.append('file', f);
+    fd.append('table_name', tn);
+    const btn = document.getElementById('btnUploadUsPdf');
+    btn.disabled = true; btn.textContent = 'AI đang đọc PDF... (có thể mất 1-2 phút)';
+    try {
+        const data = await api('/api/test-cases/us-pdf', { method: 'POST', body: fd });
+        const rows = data.spec.map(x =>
+            `<tr><td>${x.field_name}</td><td>${x.data_type}</td><td>${x.mandatory ? 'Y' : 'N'}</td><td>${x.pk ? 'Y' : 'N'}</td><td>${x.description || ''}</td></tr>`
+        ).join('');
+        document.getElementById('validateResult').innerHTML =
+            `<b>US trích từ PDF (${data.total_fields} fields):</b>
+             <table class="tc-table"><tr><th>field</th><th>type</th><th>mandatory</th><th>pk</th><th>desc</th></tr>${rows}</table>`;
+        showMsg(`Đã trích ${data.total_fields} fields từ PDF và lưu US cho ${data.table_name}`, true);
+    } catch (e) { showMsg(e.message, false); }
+    btn.disabled = false; btn.textContent = 'Upload PDF & Extract US';
+};
+
+// ---- Render classification ----
+function fillStageSelects(cases) {
+    const stages = [...new Set(cases.map(c => c.stage || 'Unknown'))].sort();
+    for (const selId of ['stageView', 'genStage']) {
+        const sel = document.getElementById(selId);
+        sel.innerHTML = '';
+        const all = document.createElement('option');
+        all.value = ''; all.textContent = selId === 'genStage' ? 'Tất cả stage' : 'Tất cả';
+        sel.appendChild(all);
+        stages.forEach(s => {
+            const o = document.createElement('option');
+            o.value = s; o.textContent = s;
+            sel.appendChild(o);
+        });
+    }
+    document.getElementById('stageView').onchange = () => renderCasesTable();
+}
+
+function renderCases(cases, summary) {
+    document.getElementById('classificationSection').style.display = 'block';
+    const chips = Object.entries(summary).map(([k, v]) => `${k}: <b>${v}</b>`).join(' ');
+    document.getElementById('tcSummary').innerHTML = chips;
+    window._uploadedCases = cases;
+    fillStageSelects(cases);
+    renderCasesTable();
+}
+
+function renderCasesTable() {
+    const cases = window._uploadedCases || [];
+    const stageFilter = document.getElementById('stageView').value;
+    const shown = stageFilter ? cases.filter(c => (c.stage || 'Unknown') === stageFilter) : cases;
+
+    const byStage = {};
+    shown.forEach(c => { (byStage[c.stage] = byStage[c.stage] || []).push(c); });
+
+    // global lookup for Ask AI buttons (avoid embedding JSON in HTML attributes)
+    window._allCases = shown;
+
+    let html = '';
+    for (const [stage, list] of Object.entries(byStage)) {
+        html += `<div class="stage-header">${stage} (${list.length})</div>`;
+        html += '<table class="tc-table"><tr><th>#</th><th>Test Case</th><th>Type</th><th>Mode</th><th>Action</th></tr>';
+        for (const c of list) {
+            const idx = shown.indexOf(c);
+            html += `<tr>
+                <td>${c.n || ''}</td>
+                <td><b>${c.test_case || ''}</b><br><span style="color:#6b6f76;font-size:12px">${(c.description || '').substring(0, 120)}</span></td>
+                <td>${c.test_type || ''}</td>
+                <td><span class="badge badge-${c.category}">${c.category}</span></td>
+                <td>${c.action || ''}${c.category === 'unmatched' || c.category === 'needs_reference' ? `<br><button class="btn btn-ai" data-idx="${idx}">Ask AI</button>` : ''}</td>
+            </tr>`;
+        }
+        html += '</table>';
+    }
+    document.getElementById('casesContainer').innerHTML = html;
+    document.querySelectorAll('.btn-ai').forEach(b => {
+        b.onclick = () => askAI(window._allCases[parseInt(b.dataset.idx, 10)]);
+    });
+}
+
+// ---- Ask AI (single case) ----
+async function askAI(c) {
+    const tn = document.getElementById('genTableName').value.trim();
+    if (!tn) return showMsg('Điền target table trước khi Ask AI', false);
+    showMsg('Ask AI: đang chạy generation job...', true);
+    try {
+        const data = await api('/api/test-cases/ai-map', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ case: c, table_name: tn })
+        });
+        showMsg(`Ask AI đã submit (run ${data.run_id}) - đang chờ kết quả...`, true);
+        const interval = setInterval(async () => {
+            try {
+                const st = await api(`/api/status/${data.run_id}`);
+                if (st.status === 'completed') {
+                    clearInterval(interval);
+                    const rules = st.result && st.result.rules || [];
+                    const ta = document.getElementById('rulesOutput');
+                    const existing = ta.value.trim() ? JSON.parse(ta.value) : [];
+                    ta.value = JSON.stringify(existing.concat(rules), null, 2);
+                    showMsg(`Ask AI sinh thêm ${rules.length} rules cho "${c.test_case}" - đã nối vào Rules JSON`, true);
+                } else if (st.status === 'failed' || st.status === 'error') {
+                    clearInterval(interval);
+                    showMsg('Ask AI thất bại: ' + (st.message || ''), false);
+                }
+            } catch (e) { clearInterval(interval); showMsg(e.message, false); }
+        }, 5000);
+    } catch (e) { showMsg(e.message, false); }
+}
+
+// ---- Unified Result Table: mọi loại check (RULE/SCHEMA CHECK/NEEDS REF/UNRESOLVED) trong 1 bảng ----
+let lastGenData = null;
+function renderUnified(data, el, validated) {
+    const rows = (data && data.unified_results) || [];
+    if (!rows.length) { el.innerHTML = '<i>Không có dòng kết quả nào.</i>'; return; }
+    const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const rr = validated ? (data._rule_results || []) : [];
+    const merged = rows.map(r => {
+        if (r.check_type === 'RULE' && r.rule_index != null && rr[r.rule_index]) {
+            const x = rr[r.rule_index];
+            const s = String(x.status || '').toLowerCase();
+            return Object.assign({}, r, {
+                status: s === 'pass' ? 'PASS' : (s === 'warn' ? 'WARN' : 'FAIL'),
+                violations: x.violation_count != null ? x.violation_count : '-',
+                detail: x.reason || x.details || r.detail,
+                suggestion: x.suggestion || r.suggestion
+            });
+        }
+        return r;
+    });
+    const counts = {};
+    merged.forEach(r => { const k = r.status || '-'; counts[k] = (counts[k] || 0) + 1; });
+    const typeStyle = { 'SCHEMA CHECK': ['#8a6d00', '#fdeeb8'], 'RULE': ['#146b2a', '#d1f2d1'], 'NEEDS REFERENCE': ['#8a6d00', '#fdeeb8'], 'UNRESOLVED': ['#912525', '#f8d3d3'], 'MANUAL': ['#555', '#e8e8e8'], 'ASK AI': ['#555', '#e8e8e8'] };
+    const statusStyle = { 'PASS': ['#146b2a', '#d1f2d1'], 'FAIL': ['#912525', '#f8d3d3'], 'WARN': ['#9c7700', '#fdeeb8'], 'RULE': ['#555', '#e8e8e8'], 'NEEDS REFERENCE': ['#8a6d00', '#fdeeb8'], 'UNRESOLVED': ['#912525', '#f8d3d3'], 'MANUAL': ['#555', '#e8e8e8'], 'ASK AI': ['#555', '#e8e8e8'] };
+    const badge = (txt, st) => {
+        const s = (st || typeStyle)[String(txt)] || ['#555', '#e8e8e8'];
+        return `<span class="badge" style="background:${s[1]};color:${s[0]}">${esc(txt)}</span>`;
+    };
+    let h = '';
+    if (validated) {
+        h += `<p style="font-size:12px;color:#6b6f76">Bảng kết quả thống nhất — đã merge kết quả Validate (RULE + SCHEMA CHECK + các case thiếu thông tin đều ở đây).</p>`;
+    } else {
+        h += `<p style="font-size:12px;color:#6b6f76">Bảng kết quả thống nhất (stage <b>${esc(data.stage)}</b>, ${esc(data.cases_used)} case) — dòng RULE sẽ có PASS/FAIL sau khi bấm Validate. Rules JSON phía dưới vẫn copy sang Step 3 như cũ.</p>`;
+        if (!data.us_loaded) h += '<p class="finding-warn">Chưa upload US cho bảng này - nhiều check chuyển NEEDS REFERENCE.</p>';
+    }
+    const order = ['PASS', 'FAIL', 'WARN', 'NEEDS REFERENCE', 'UNRESOLVED', 'MANUAL', 'RULE', 'ASK AI'];
+    const summ = order.filter(k => counts[k]).map(k => {
+        const lbl = k === 'RULE' ? 'chờ Validate' : k;
+        const col = k === 'PASS' ? '#146b2a' : ((k === 'FAIL' || k === 'UNRESOLVED') ? '#912525' : ((k === 'WARN' || k === 'NEEDS REFERENCE') ? '#9c7700' : '#555'));
+        return `<b style="color:${col}">${lbl} ${counts[k]}</b>`;
+    }).join(' / ');
+    h += `<p style="margin:8px 0 4px">Tổng số dòng kiểm tra: <b>${merged.length}</b> — ${summ}</p>`;
+    h += '<table class="tc-table"><tr><th>#</th><th>Test case</th><th>Loại check</th><th>Cột / Đối tượng</th><th>Kết quả</th><th>Vi phạm</th><th>Lý do / Chi tiết</th><th>Gợi ý fix</th></tr>';
+    merged.forEach((r, i) => {
+        const vio = r.violations != null ? r.violations : '-';
+        h += `<tr><td>${i + 1}</td><td>${esc(r.test_case)}</td><td>${badge(r.check_type)}</td><td>${esc(r.column || 'ALL TABLE')}</td><td>${badge(r.status, statusStyle)}</td><td>${vio}</td><td>${esc(r.detail)}</td><td>${esc(r.suggestion || '')}</td></tr>`;
+    });
+    h += '</table>';
+    el.innerHTML = h;
+}
+
+// ---- Generate rules ----
+document.getElementById('btnGenerateRules').onclick = async () => {
+    if (!currentBatch) return showMsg('Chưa có batch test cases — tải lại trang để nạp danh sách mặc định', false);
+    const tn = document.getElementById('genTableName').value.trim();
+    if (!tn) return showMsg('Điền target table', false);
+    const btn = document.getElementById('btnGenerateRules');
+    btn.disabled = true; btn.textContent = 'Generating...';
+    try {
+        const data = await api('/api/test-cases/generate-rules', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                batch_id: currentBatch,
+                table_name: tn,
+                stage: document.getElementById('genStage').value,
+                source_table: document.getElementById('genSourceTable').value.trim(),
+                pii_columns: document.getElementById('genPiiColumns').value.trim(),
+                pii_cipher_regex: document.getElementById('genPiiRegex').value.trim()
+            })
+        });
+        document.getElementById('rulesOutput').value = JSON.stringify(data.rules, null, 2);
+        lastGenData = data;
+        renderUnified(data, document.getElementById('genFindings'), false);
+        showMsg(`Generated ${data.rules.length} rules (stage: ${data.stage})`, true);
+    } catch (e) {
+        const escE = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        document.getElementById('genFindings').innerHTML =
+            `<div style="background:#f8d3d3;color:#912525;padding:12px;border-radius:6px;margin-top:8px">❌ <b>Không thể Generate</b><br>${escE(e.message)}<br><small>ℹ️ Kiểm tra: tên bảng đúng chưa (ví dụ <code>workspace.demo.demo_customers</code> — chú ý chính tả), bảng có tồn tại không, và bạn có quyền dùng SQL warehouse.</small></div>`;
+        showMsg(e.message, false);
+    }
+    btn.disabled = false; btn.textContent = 'Generate DQX Rules';
+};
+
+// ---- Validate ----
+document.getElementById('btnValidate').onclick = async () => {
+    const tn = document.getElementById('genTableName').value.trim();
+    let rules;
+    try { rules = JSON.parse(document.getElementById('rulesOutput').value); }
+    catch { return showMsg('Rules JSON trống/sai định dạng', false); }
+    if (!tn || !rules.length) return showMsg('Cần table + rules', false);
+    const btn = document.getElementById('btnValidate');
+    btn.disabled = true; btn.textContent = 'Validating...';
+    try {
+        const data = await api('/api/validate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ table_name: tn, rules })
+        });
+        showMsg(`Validation job submitted (run ${data.run_id})`, true);
+        const vr = document.getElementById('validateResult');
+        let pollCount = 0;
+        vr.innerHTML = `<i>⏳ Đang validate... (job run <code>${data.run_id}</code>) — đợi ~30-60 giây, kết quả sẽ hiện tại đây. Đừng bấm Validate lần nữa.</i>`;
+        const interval = setInterval(async () => {
+            pollCount++;
+            try {
+                const st = await api(`/api/validate/status/${data.run_id}`);
+                const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                if (st.status === 'completed') {
+                    clearInterval(interval);
+                    const r = st.result || {};
+                    const rows = r.rule_results || [];
+                    const rulesUntouched = lastGenData && (lastGenData.unified_results || []).length
+                        && document.getElementById('rulesOutput').value.trim() === JSON.stringify(lastGenData.rules, null, 2);
+                    if (rulesUntouched) {
+                        lastGenData._rule_results = rows;
+                        renderUnified(lastGenData, document.getElementById('validateResult'), true);
+                        const ev0 = r.csv_evidence || {};
+                        document.getElementById('validateResult').innerHTML +=
+                            `<br><small><b>Dữ liệu:</b> ${r.valid_rows || 0}/${r.total_rows || 0} rows hợp lệ (${r.pass_rate || 0}%) — Evidence CSV: <code>${esc(ev0.rules_csv || '')}</code>${ev0.failed_rows_csv ? ` + <code>${esc(ev0.failed_rows_csv)}</code>` : ''} — run ${esc(r.run_id || '')}, lưu bảng: ${r.saved_to_table ? '✅ workspace.dqx_reports' : '⚠️ chưa lưu bảng'}</small>`;
+                    } else {
+                    let html = `<b>Bảng kiểm:</b> <code>${esc(r.table_name || '')}</code> (${r.total_rows || 0} rows)<br><b>Tổng quan:</b> ${r.total_rules || rows.length} rules — <span style="color:#146b2a;font-weight:700">PASS ${r.passed || 0}</span> / <span style="color:#912525;font-weight:700">FAIL ${r.failed || 0}</span> / <span style="color:#9c7700;font-weight:700">WARN ${r.warnings || 0}</span> — dữ liệu: <b>${r.valid_rows || 0}/${r.total_rows || 0}</b> rows hợp lệ (${r.pass_rate || 0}%)<br><br>`;
+                    if (!rows.length) {
+                        html += '<i>Không có chi tiết từng rule.</i>';
+                    } else {
+                        html += '<table class="tc-table"><tr><th>#</th><th>Rule</th><th>Cột</th><th>Kết quả</th><th>Vi phạm</th><th>Lý do</th><th>Gợi ý fix</th></tr>';
+                        rows.forEach((x, i) => {
+                            const stt = x.status === 'pass'
+                                ? '<span style="color:#146b2a;font-weight:700">✅ PASS</span>'
+                                : (x.status === 'warn'
+                                    ? '<span style="color:#9c7700;font-weight:700">⚠️ WARN</span>'
+                                    : '<span style="color:#912525;font-weight:700">❌ FAIL</span>');
+                            html += `<tr><td>${i + 1}</td><td>${esc(x.rule_name)}${x.expression ? `<br><code style="font-size:11px;color:#555">${esc(x.expression)}</code>` : ''}</td><td>${esc(x.column) || '-'}</td><td>${stt}</td><td>${x.violation_count}</td><td>${esc(x.reason || x.details || '')}</td><td>${esc(x.suggestion || '')}</td></tr>`;
+                        });
+                        html += '</table>';
+                    }
+                    const ev = r.csv_evidence || {};
+                    if (ev.rules_csv) html += `<br><small>Evidence CSV: <code>${esc(ev.rules_csv)}</code>${ev.failed_rows_csv ? ` + <code>${esc(ev.failed_rows_csv)}</code>` : ''} — run ${esc(r.run_id || '')}, lưu bảng: ${r.saved_to_table ? '✅ workspace.dqx_reports' : '⚠️ chưa lưu bảng'}</small>`;
+                    document.getElementById('validateResult').innerHTML = html;
+                    }
+                } else if (st.status === 'failed' || st.status === 'error') {
+                    clearInterval(interval);
+                    document.getElementById('validateResult').innerHTML = `<span style="color:#912525;font-weight:700">❌ Validation thất bại:</span> ${esc(st.message || 'không rõ lỗi')}`;
+                    showMsg('Validation thất bại: ' + (st.message || ''), false);
+                } else if (pollCount <= 24) {
+                    document.getElementById('validateResult').innerHTML = `<i>⏳ Đang validate... (job run <code>${data.run_id}</code>) — đã chờ ${pollCount * 5}s, job vẫn đang chạy...</i>`;
+                } else {
+                    clearInterval(interval);
+                    document.getElementById('validateResult').innerHTML = `<span style="color:#9c7700">⚠️ Chờ quá 2 phút không thấy kết quả (job run <code>${data.run_id}</code>). Kiểm tra run trong Jobs UI hoặc thử lại.</span>`;
+                }
+            } catch (e) {
+                clearInterval(interval);
+                document.getElementById('validateResult').innerHTML = `<span style="color:#912525;font-weight:700">❌ Lỗi khi đọc trạng thái:</span> ${esc(e.message)}`;
+                showMsg(e.message, false);
+            }
+        }, 5000);
+    } catch (e) {
+        const escV = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        document.getElementById('validateResult').innerHTML =
+            `<div style="background:#f8d3d3;color:#912525;padding:12px;border-radius:6px">❌ <b>Không thể Validate</b><br>${escV(e.message)}<br><small>ℹ️ Kiểm tra: tên bảng đúng chưa (ví dụ <code>workspace.demo.demo_customers</code>) và Rules JSON có nội dung.</small></div>`;
+        showMsg(e.message, false);
+    }
+    btn.disabled = false; btn.textContent = 'Validate';
+};
+
+// ---- Copy ----
+document.getElementById('btnCopyRules').onclick = () => {
+    const ta = document.getElementById('rulesOutput');
+    ta.select();
+    document.execCommand('copy');
+    showMsg('Đã copy rules JSON', true);
+};
+</script>
+{% endblock %}

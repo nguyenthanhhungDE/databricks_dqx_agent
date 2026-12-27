@@ -1,0 +1,29 @@
+# Databricks App Configuration
+# ============================
+# This file configures the app runtime settings
+# Environment-specific values (job IDs, Lakebase, etc.) are injected during CI/CD deployment
+
+command:
+  - gunicorn
+  - --bind
+  - 0.0.0.0:8000
+  - --workers
+  - "2"
+  - --timeout
+  - "300"
+  - wsgi:app
+
+env:
+  - name: SQL_WAREHOUSE_ID
+    valueFrom: dqx-sql-warehouse
+  - name: DQ_GENERATION_JOB_ID
+    valueFrom: dqx-generation-job
+  - name: DQ_VALIDATION_JOB_ID
+    valueFrom: dqx-validation-job
+  - name: MODEL_SERVING_ENDPOINT
+    value: "databricks-gpt-oss-120b"
+  - name: LAKEBASE_HOST
+    value: "ep-withered-sky-d8egi2ry.database.us-east-2.cloud.databricks.com"
+  - name: US_VOLUME_PATH
+    value: "/Volumes/workspace/demo/us_specs"
+

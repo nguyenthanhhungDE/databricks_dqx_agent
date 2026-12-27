@@ -1,0 +1,8 @@
+# Development Environment Permissions
+# Relaxed permissions for development and testing
+
+targets:
+  dev:
+    permissions: []
+
+
